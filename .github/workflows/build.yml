@@ -22,7 +22,21 @@ jobs:
             dist/*.exe
             dist/*.blockmap
             dist/latest.yml
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: out }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V already released"; exit 0; fi
+          gh release create "$V" out/* --target "$GITHUB_SHA" --title "$V" --notes "خياطتي $V"
+  # Separate, so a missing Mac machine never holds back the Windows release.
   mac:
+    needs: release
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -30,23 +44,14 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm run dist:mac
-      - run: |
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="v$(node -p "require('./package.json').version")"
           cd dist
           codesign --force --deep --sign - mac-arm64/Khayyati.app
           ditto -c -k --keepParent mac-arm64/Khayyati.app Khayyati-Mac-AppleSilicon.zip
           codesign --force --deep --sign - mac/Khayyati.app
           ditto -c -k --keepParent mac/Khayyati.app Khayyati-Mac-Intel.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: mac, path: dist/*.zip }
-  release:
-    needs: [windows, mac]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          V="v$(node -p "require('./package.json').version")"
-          if gh release view "$V" >/dev/null 2>&1; then echo "$V already released"; exit 0; fi
-          gh release create "$V" out/* --target "$GITHUB_SHA" --title "$V" --notes "خياطتي $V"
+          for f in Khayyati-Mac-*.zip; do
+            gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$f" || gh release upload "$V" "$f"
+          done
