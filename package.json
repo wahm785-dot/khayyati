@@ -1,0 +1,50 @@
+{
+  "name": "khayyati",
+  "productName": "خياطتي",
+  "version": "1.1.0",
+  "description": "Offline tailor shop management",
+  "author": "Tailor shop",
+  "main": "src/main.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.khayyati.desktop",
+    "productName": "Khayyati",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "خياطتي",
+      "artifactName": "Khayyati-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": "dir",
+      "identity": null,
+      "category": "public.app-category.business"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "wahm785-dot",
+      "repo": "khayyati",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
