@@ -45,6 +45,8 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
 
   // ---- measurements
   const sizes = Object.fromEntries(type.fields.map(f => [f, num('', { 'ariaLabel': f })]));
+  const sizes2 = type.fields.map(f => num('', { ariaLabel: `${f} 2` }));
+  const fillSizes2 = style => type.fields.forEach((f, i) => { sizes2[i].value = style.sizes2?.[f] ?? ''; });
   const fillSizes = values => { for (const f of type.fields) sizes[f].value = values[f] ?? ''; };
   const readSizes = () => Object.fromEntries(type.fields.map(f => [f, sizes[f].value.trim()]));
 
@@ -98,15 +100,31 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     balance.value = amount(saved ? order.balance : after - toMinor(paid.value));
     pieces.value = requests.reduce((a, r) => a + (Number(r.count) || 0), 0);
     count.value = requests.length;
+    footCount.value = requests[current].count;
     lineTotal.value = amount(toMinor(requests[current].price) * (Number(requests[current].count) || 0));
   }
   discount.addEventListener('input', totals);
   paid.addEventListener('input', totals);
 
   // ---- the selected request (right column) and its drawings
-  const side = h('div', { class: 'desk-side card' }), drawings = h('div', { class: 'desk-parts' }), stitchBox = h('div', { class: 'card desk-stitch' });
+  const side = h('div', { class: 'xp-side' }), drawings = h('div', { class: 'xp-parts' }), stitchBox = h('div', { class: 'xp-stitch' });
   const notes = inp('', { name: 'notes' });
   notes.addEventListener('input', () => { requests[current].notes = notes.value; });
+
+  const footName = inp('', { readOnly: true }), footCount = inp('', { readOnly: true });
+  name.addEventListener('input', () => { footName.value = name.value; });
+  sizes2.forEach((el, i) => el.addEventListener('input', () => {
+    const r = requests[current];
+    r.style.sizes2 = { ...r.style.sizes2, [type.fields[i]]: el.value.trim() };
+  }));
+  const thumbList = h('div', { class: 'xp-thumbs' });
+  function thumbs() {
+    thumbList.replaceChildren(...parts.PART_KEYS.map(key => {
+      const el = h('div');
+      el.innerHTML = parts.partSvg(key, requests[current].style[`${key}Pic`]); // fixed drawings only
+      return el;
+    }));
+  }
 
   function drawRequest() {
     const r = requests[current];
@@ -127,21 +145,23 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     const price = bind(num(r.price, { name: 'price', readOnly: saved }), r, 'price');
     const qty = bind(inp(r.count, { name: 'qty', type: 'number', min: 1, max: 50, readOnly: saved }), r, 'count');
     const fabric = bind(inp(r.fabric, { name: 'fabric', readOnly: saved }), r, 'fabric');
+    const pair = (x, y) => h('div', { class: 'xp-pair' }, x, y);
     side.replaceChildren(...[
       cell(t('request'), which), cell(t('cut'), choose('cut', CHOICES.cut, t('cut'))),
-      cell(t('cutterName'), text('cutter')), cell(t('tailorName'), tailor),
+      pair(cell(t('cutterName'), text('cutter')), cell(t('tailorName'), tailor)),
       cell(t('fabricCode'), text('fabricCode')), cell(t('fabricName'), fabric),
       cell(t('fabricType'), text('fabricType')), cell(t('fabricQty'), text('fabricQty', { inputMode: 'decimal' })),
-      cell(t('price'), price), cell(t('count'), qty), cell(t('lineTotal'), lineTotal),
+      pair(cell(t('price'), price), cell(t('count'), qty)),
+      pair(cell(t('serviceType'), text('service')), cell(t('lineTotal'), lineTotal)),
       !saved && requests.length > 1 && button(t('remove'), () => { requests.splice(current, 1); current = 0; drawRequest(); }, 'danger')].filter(Boolean));
 
     drawings.replaceChildren(...parts.PART_KEYS.map(key => {
       const pic = h('div', { class: 'pic' });
       const show = () => { pic.innerHTML = parts.partSvg(key, r.style[`${key}Pic`]); }; // fixed drawings only, never user text
       const step = d => h('button', { type: 'button', class: 'arrow', ariaLabel: `${t(key)} ${t(d > 0 ? 'next' : 'prev')}`,
-        onclick: () => { r.style[`${key}Pic`] = parts.variant(key, (Number(r.style[`${key}Pic`]) || 0) + d); show(); } }, d > 0 ? '»' : '«');
+        onclick: () => { r.style[`${key}Pic`] = parts.variant(key, (Number(r.style[`${key}Pic`]) || 0) + d); show(); thumbs(); } }, d > 0 ? '»' : '«');
       show();
-      return h('div', { class: `part card part-${key}` }, h('strong', {}, t(key)), h('div', { class: 'picker' }, step(-1), pic, step(1)),
+      return h('div', { class: `part xp-box part-${key}` }, h('strong', {}, t(key)), h('div', { class: 'picker' }, step(-1), pic, step(1)),
         ...(CHOICES[`${key}Type`] ? [choose(`${key}Type`, CHOICES[`${key}Type`], t(`${key}Type`))] : []), text(key, { ariaLabel: t(key) }));
     }));
 
@@ -150,6 +170,10 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
       return h('label', { class: 'check' }, radio, s);
     }));
     notes.value = r.notes;
+    fillSizes2(r.style);
+    footName.value = name.value;
+    footCount.value = r.count;
+    thumbs();
     totals();
   }
 
@@ -208,18 +232,31 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     }, t('find'));
   };
   const needSaved = fn => () => { if (!saved) throw new Error('SAVE_FIRST'); return fn(); };
-  const act = (key, fn, cls = '') => { const b = button(t(key), fn, cls); b.id = `desk-${key}`; return b; };
-  const toolbar = h('div', { class: 'row desk-bar' },
-    act('deskNew', () => go('newOrder')),
-    act('copyFrom', () => { if (!customer) throw new Error('NO_CUSTOMER'); return go('newOrder', { customerId: customer.id, copy: true }); }),
-    act('editSizes', updateSizes),
-    act('saveInvoice', save, 'primary'),
-    act('find', find), act('reload', refresh),
-    act('next', () => browse(1)), act('prev', () => browse(-1)),
-    act('customerInvoice', needSaved(() => appCall('invoice', order.id))),
-    act('printSizes', needSaved(() => appCall('print', order.id))),
-    act('payments', needSaved(() => go('order', { id: order.id }))),
-    act('exit', () => window.close()));
+  const act = (key, icon, fn, cls = '') => {
+    const b = button(t(key), fn, `xp-tool ${cls}`);
+    b.id = `desk-${key}`;
+    b.prepend(h('i', { ariaHidden: 'true' }, icon));
+    return b;
+  };
+  const shortcuts = select([['', t('shortcuts')], ['dashboard', t('dashboard')], ['customers', t('customers')], ['production', t('production')],
+    ['settings', t('settings')], ['payments', t('payments')], ['lock', t('lock')]], '', async v => {
+    shortcuts.value = '';
+    if (v === 'lock') { await call('lock'); state.screen = 'dashboard'; state.params = {}; return load(); }
+    if (v === 'payments') return needSaved(() => go('order', { id: order.id }))();
+    if (v) return go(v);
+  });
+  shortcuts.id = 'shortcuts';
+  const toolbar = h('div', { class: 'xp-bar' },
+    act('deskNew', '➕', () => go('newOrder')),
+    act('copyFrom', '✨', () => { if (!customer) throw new Error('NO_CUSTOMER'); return go('newOrder', { customerId: customer.id, copy: true }); }),
+    act('editSizes', '✏️', updateSizes),
+    act('saveInvoice', '✔️', save),
+    act('find', '🔍', find), act('reload', '🔄', refresh),
+    act('next', '⏩', () => browse(1)), act('prev', '⏪', () => browse(-1)),
+    act('customerInvoice', '🖨️', needSaved(() => appCall('invoice', order.id))),
+    act('printSizes', '🖨️', needSaved(() => appCall('print', order.id))),
+    shortcuts,
+    act('exit', '🚪', () => window.close()));
   toolbar.querySelector('#desk-saveInvoice').disabled = saved;
 
   const add = button(t('addRequest'), () => {
@@ -229,16 +266,29 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
   });
   add.disabled = saved;
 
+  const head = f => h('span', {}, f);
+  root.className = 'xp';
   root.append(toolbar,
-    h('div', { class: 'card desk-customer' }, cell(t('customerNo'), cNo), cell(t('phone1'), phone), cell(t('refNo'), refNo), cell(t('taxNo'), taxNo),
+    h('div', { class: 'xp-customer' }, cell(t('customerNo'), cNo), cell(t('phone1'), phone), cell(t('refNo'), refNo), cell(t('taxNo'), taxNo),
       cell(t('customerName'), name), cell(t('phone2'), phone2), cell(t('notes'), cNotes)),
-    h('div', { class: 'desk-middle' },
-      h('div', { class: 'card desk-money' }, cell(t('invoiceNo'), inp(order?.id, { readOnly: true, name: 'invoiceNo' })), cell(t('invoiceValue'), value),
+    h('div', { class: 'xp-middle' },
+      h('div', { class: 'xp-money' }, cell(t('invoiceNo'), inp(order?.id, { readOnly: true, name: 'invoiceNo' })), cell(t('invoiceValue'), value),
         cell(t('total'), total), cell(t('paid'), paid), add, cell(t('discount'), discount), cell(t('vat'), vat), cell(t('balance'), balance),
         cell(t('requests'), count), cell('%', inp(state.settings.vatRate, { readOnly: true })), cell(t('net'), net), cell(t('payMethod'), payMethod)),
-      h('div', { class: 'card' }, h('div', { class: 'desk-sizes', id: 'desk-sizes' }, type.fields.map(f => cell(f, sizes[f]))),
-        h('div', { class: 'row' }, cell(t('pieces'), pieces), cell(t('dueDate'), due), cell(t('hijri'), hijriBox),
-          cell(t('cutDate'), inp(order?.createdDate ?? state.today, { readOnly: true }))))),
-    h('div', { class: 'desk-bottom' }, side, h('div', {}, drawings, h('div', { class: 'card' }, cell(t('notes'), notes))), stitchBox));
+      h('div', {},
+        h('div', { class: 'xp-sizes', id: 'desk-sizes' }, type.fields.map(head), type.fields.map(f => sizes[f]), sizes2),
+        h('div', { class: 'xp-dates' }, cell(t('pieces'), pieces), cell(t('dueDate'), due), cell(t('hijri'), hijriBox),
+          cell(t('invoiceDate'), inp(order?.createdDate ?? state.today, { readOnly: true }))))),
+    h('div', { class: 'xp-bottom' }, side, drawings,
+      h('div', { class: 'xp-left' }, stitchBox, h('strong', {}, t('pictures')), thumbList)),
+    h('div', { class: 'xp-foot' }, cell(t('notes'), notes), cell(t('count'), footCount), cell(t('customerName'), footName)));
   drawRequest();
+  requestAnimationFrame(fitDesk);
 };
+
+// The screen is drawn at one fixed size and scaled to the window, so every box stays where it is.
+function fitDesk() {
+  const el = document.querySelector('.xp');
+  if (el) el.style.zoom = Math.min(window.innerWidth / 1500, window.innerHeight / 840);
+}
+window.addEventListener('resize', fitDesk);

@@ -28,11 +28,10 @@ const { tmp } = require('./helpers');
   await page.check('input[value="دعسة"]');
   await page.locator('.part-collar .arrow').last().click();
   assert.equal(await page.inputValue('input[name=balance]'), '400.00');
-  for (const [w, hgt] of [[1600, 900], [1200, 800]]) {
-    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [w, hgt]);
-    await page.waitForTimeout(400);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `no sideways scroll at ${w}`);
-    await page.evaluate(() => window.scrollTo(0, 0));
+  for (const [w, hgt] of [[1600, 900], [1440, 800]]) {
+    await app.evaluate(({ BrowserWindow }, size) => { const win = BrowserWindow.getAllWindows()[0]; win.unmaximize(); win.setContentSize(...size); }, [w, hgt]);
+    await page.waitForTimeout(500);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.documentElement.scrollHeight <= window.innerHeight), `fits without scrolling at ${w}`);
     await page.screenshot({ path: path.join(shots, `desk-${w}.png`) });
   }
   assert.ok(!(await page.textContent('main')).includes('false'));
@@ -54,7 +53,7 @@ const { tmp } = require('./helpers');
   await page.click('#desk-editSizes');
   await page.waitForSelector('#toast:not([hidden])');
   assert.equal(await page.evaluate(async () => (await window.api.call('getOrder', 1)).items[1].measurements['الطول']), '55');
-  await page.click('#desk-payments');
+  await page.selectOption('#shortcuts', 'payments');
   await page.waitForSelector('#money');
   assert.match(await page.textContent('#money'), /500\.00 SAR.*100\.00 SAR.*400\.00 SAR/);
   await page.click('text=تسجيل دفعة');

@@ -29,6 +29,7 @@
     fabricName: ['اسم صنف القماش', 'Fabric name'], fabricType: ['نوع القماش', 'Fabric type'], fabricQty: ['كمية القماش المستهلكة', 'Fabric used'],
     stitchType: ['نوع الخياط', 'Stitching'], payments: ['الدفعات والمراحل', 'Payments and stages'], saved: ['انحفظت الفاتورة', 'Saved'], lineTotal: ['اجمالي الطلب', 'Request total'],
     updateAvailable: ['يوجد تحديث للبرنامج', 'An update is available'], updateInstall: ['حدّث وأعد التشغيل', 'Update and restart'], updateDownload: ['تنزيل التحديث', 'Download update'],
+    invoiceDate: ['تاريخ الفاتورة', 'Invoice date'], shortcuts: ['الاختصارات', 'Shortcuts'], pictures: ['صور التفصيل', 'Details'], serviceType: ['نوع الخدمة', 'Service'],
     net: ['الصافي', 'Net'], SAVE_FIRST: ['احفظ الفاتورة أولاً', 'Save the invoice first'],
     order: ['طلب', 'Order'], total: ['الإجمالي', 'Total'], paid: ['المدفوع', 'Paid'], balance: ['الباقي', 'Balance'], addPayment: ['تسجيل دفعة', 'Add payment'], amount: ['المبلغ', 'Amount'],
     stage: ['المرحلة', 'Stage'], worker: ['العامل', 'Worker'], all: ['الكل', 'All'], receipt: ['طباعة الفاتورة', 'Print invoice'], ticket: ['طباعة الورقة', 'Print sheet'],

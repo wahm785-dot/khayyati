@@ -1,7 +1,7 @@
 {
   "name": "khayyati",
   "productName": "خياطتي",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offline tailor shop management",
   "author": "Tailor shop",
   "main": "src/main.js",

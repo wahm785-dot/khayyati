@@ -63,7 +63,7 @@ function modal(title, fields, onSubmit, submitLabel) {
 
 async function go(screen, params = {}) {
   state.screen = screen; state.params = params;
-  document.getElementById('main').classList.toggle('wide', screen === 'newOrder');
+  document.body.classList.toggle('desk', screen === 'newOrder');
   const root = document.createElement('div');
   await attempt(() => screens[screen](root, params));
   if (state.screen === screen && state.params === params) document.getElementById('main').replaceChildren(root);
