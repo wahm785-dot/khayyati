@@ -40,6 +40,19 @@ screens.settings = async root => {
   root.append(h('div', { class: 'card' }, h('h2', {}, t('garmentTypes')), h('p', { class: 'muted' }, t('fieldsHint')),
     (await call('listGarmentTypes')).map(typeRow), typeRow({})));
 
+  const track = await appCall('tracking');
+  const keyIn = h('input', { dir: 'ltr', placeholder: t('shopKeyPaste'), class: 'wide' });
+  const trackRows = !track.on ? [h('p', { class: 'muted' }, t('trackingHelp')), button(t('trackingStart'), async () => { await appCall('trackingEnable'); await refresh(); }, 'primary')] : [
+    h('p', {}, track.error ? t(track.error) : track.syncedAt ? `${t('syncedAt')} ${new Date(track.syncedAt).toLocaleTimeString('en-GB')}` : t('notSynced')),
+    button(t('syncNow'), async () => { try { await appCall('syncNow'); } finally { await refresh(); } }),
+    ...track.workers.map(w => h('div', { class: 'row' }, h('strong', {}, w.name),
+      h('span', { class: 'code', dir: 'ltr' }, w.code || '—'),
+      button(t(w.code ? 'codeStop' : 'codeMake'), async () => { await appCall('workerCode', w.id, !w.code); await refresh(); }))),
+    h('label', {}, h('span', {}, t('shopKey')), h('input', { readOnly: true, value: track.key, dir: 'ltr', type: 'password', onfocus: e => { e.target.type = 'text'; e.target.select(); } })),
+  ];
+  root.append(h('div', { class: 'card', id: 'tracking' }, h('h2', {}, t('trackingOnline')), trackRows,
+    h('div', { class: 'row' }, keyIn, button(t('shopKeyUse'), async () => { await appCall('trackingUseKey', keyIn.value); await load(); }))));
+
   const pw = field(t('newPassword'), { type: 'password' });
   root.append(h('div', { class: 'card' }, pw.el, button(t('save'), async () => {
     await call('setPassword', pw.input.value); pw.input.value = ''; toast(t('done'));

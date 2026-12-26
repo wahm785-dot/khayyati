@@ -1,7 +1,8 @@
+const { getSettings } = require('./settings');
 const { toAsciiDigits } = require('./normalize');
 const { transaction } = require('./db');
 const { getCustomer, getMeasurements } = require('./customers');
-const MIDDLE = ['embroidery', 'stitching', 'handwork', 'finishing'];
+const MIDDLE = ['stitching', 'ironing'];
 const DONE = ['ready', 'delivered'];
 
 function parseMoney(s) {
@@ -12,7 +13,9 @@ function parseMoney(s) {
 const isAmount = n => Number.isSafeInteger(n) && n >= 0;
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '');
 
-function createOrder(db, { customerId, dueDate, items, deposit = 0, discount = 0, payMethod = '' }, today) {
+const stamp = d => d.toISOString().replace(/\.\d+Z$/, 'Z');
+
+function createOrder(db, { customerId, dueDate, items, deposit = 0, discount = 0, payMethod = '' }, today, now = new Date()) {
   if (!items?.length) throw new Error('NO_ITEMS');
   if (!isDate(dueDate)) throw new Error('BAD_DATE');
   if (!isAmount(deposit) || !items.every(i => isAmount(i.price))) throw new Error('BAD_AMOUNT');
@@ -20,8 +23,10 @@ function createOrder(db, { customerId, dueDate, items, deposit = 0, discount = 0
   if (!isAmount(discount) || discount > subtotal || deposit > subtotal - discount) throw new Error('BAD_AMOUNT');
   getCustomer(db, customerId);
   return transaction(db, () => {
-    const id = Number(db.prepare('INSERT INTO orders(customer_id, created_date, due_date, discount, pay_method) VALUES(?, ?, ?, ?, ?)')
-      .run(customerId, today, dueDate, discount, payMethod).lastInsertRowid);
+    const shop = getSettings(db);
+    const id = Number(db.prepare(`INSERT INTO orders(customer_id, created_date, due_date, discount, pay_method, created_at, seller_name, vat_number, vat_rate)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(customerId, today, dueDate, discount, payMethod, stamp(now), shop.shopName, shop.taxNumber, shop.vatRate).lastInsertRowid);
     const add = db.prepare(`INSERT INTO items(order_id, garment_type_id, fabric, notes, price, stages, stage, measurements, style, worker_id)
       VALUES(?, ?, ?, ?, ?, ?, 'received', ?, ?, ?)`);
     for (const i of items) {
@@ -55,7 +60,8 @@ function getOrder(db, id) {
   else if (items.every(i => i.stage === 'delivered')) status = 'delivered';
   else if (items.every(i => DONE.includes(i.stage))) status = 'ready';
   return { id, customer: getCustomer(db, o.customer_id), createdDate: o.created_date, dueDate: o.due_date,
-    status, subtotal, discount: o.discount, payMethod: o.pay_method, total, paid, balance: total - paid, items, payments };
+    status, createdAt: o.created_at, sellerName: o.seller_name, vatNumber: o.vat_number, vatRate: o.vat_rate,
+    cancelledAt: o.cancelled_at, creditNo: o.credit_no, subtotal, discount: o.discount, payMethod: o.pay_method, total, paid, balance: total - paid, items, payments };
 }
 function listOrders(db, { customerId } = {}) {
   const rows = customerId
@@ -97,18 +103,34 @@ function addPayment(db, orderId, amount, today) {
   if (!isAmount(amount) || amount === 0 || amount > o.balance) throw new Error('BAD_AMOUNT');
   db.prepare('INSERT INTO payments(order_id, amount, date) VALUES(?, ?, ?)').run(orderId, amount, today);
 }
-function advanceItem(db, itemId, stage) {
+function advanceItem(db, itemId, stage, now = new Date()) {
   const r = liveOrderOfItem(db, itemId);
   const allowed = JSON.parse(r.stages).includes(stage) || (stage === 'delivered' && DONE.includes(r.stage));
   if (!allowed) throw new Error('BAD_STAGE');
-  db.prepare('UPDATE items SET stage = ? WHERE id = ?').run(stage, itemId);
+  if (stage === r.stage) return;
+  transaction(db, () => {
+    db.prepare('UPDATE items SET stage = ? WHERE id = ?').run(stage, itemId);
+    db.prepare(`INSERT INTO stage_log(item_id, stage, at, worker)
+      SELECT i.id, ?, ?, COALESCE(w.name, '') FROM items i LEFT JOIN workers w ON w.id = i.worker_id WHERE i.id = ?`).run(stage, stamp(now), itemId);
+  });
+}
+// What a scanned measurement sheet shows: every piece, where it is, and what comes next.
+function tracking(db, orderId) {
+  const order = getOrder(db, orderId);
+  const log = db.prepare('SELECT stage, at, worker FROM stage_log WHERE item_id = ? ORDER BY id');
+  const next = i => order.status === 'cancelled' || i.stage === 'delivered' ? null
+    : i.stage === 'ready' ? 'delivered' : i.stages[i.stages.indexOf(i.stage) + 1];
+  return { id: order.id, customer: order.customer.name, dueDate: order.dueDate, status: order.status,
+    items: order.items.map(i => ({ id: i.id, garment: i.garment, fabric: i.fabric, stage: i.stage, next: next(i), history: log.all(i.id).map(x => ({ ...x })) })) };
 }
 function assignWorker(db, itemId, workerId) {
   liveOrderOfItem(db, itemId);
   db.prepare('UPDATE items SET worker_id = ? WHERE id = ?').run(workerId || null, itemId);
 }
-function cancelOrder(db, orderId) {
-  db.prepare('UPDATE orders SET cancelled = 1 WHERE id = ?').run(orderId);
+// Cancelling never removes the invoice; it issues the next credit note against it.
+function cancelOrder(db, orderId, now = new Date()) {
+  db.prepare(`UPDATE orders SET cancelled = 1, cancelled_at = ?, credit_no = (SELECT COALESCE(MAX(credit_no), 0) + 1 FROM orders)
+    WHERE id = ? AND cancelled = 0`).run(stamp(now), orderId);
 }
 // Items still in the shop (not cancelled, not delivered), soonest due first.
 function listItems(db, { stage, workerId } = {}) {
@@ -134,4 +156,4 @@ function dashboard(db, today) {
     outstanding: orders.reduce((a, o) => a + o.balance, 0),
   };
 }
-module.exports = { parseMoney, createOrder, getOrder, listOrders, addPayment, advanceItem, assignWorker, cancelOrder, listItems, dashboard, lastStyle, updateItems, adjacentOrder, MIDDLE };
+module.exports = { parseMoney, createOrder, getOrder, listOrders, addPayment, advanceItem, tracking, assignWorker, cancelOrder, listItems, dashboard, lastStyle, updateItems, adjacentOrder, MIDDLE };

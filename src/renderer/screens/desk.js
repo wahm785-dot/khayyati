@@ -1,6 +1,4 @@
 // The invoice screen, laid out like the one the shop already works on.
-const CHOICES = { cut: ['سعودي', 'كويتي', 'قطري'], cuffType: ['بدون كبك', 'كبك'], collarType: ['قلاب', 'فرنسي', 'كويتي'] };
-const STITCH = ['حباكة', 'دعسة', 'جينز'];
 const PAY = ['شبكة', 'كاش', 'تحويل'];
 
 function hijri(date) {
@@ -50,6 +48,16 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
   const fillSizes = values => { for (const f of type.fields) sizes[f].value = values[f] ?? ''; };
   const readSizes = () => Object.fromEntries(type.fields.map(f => [f, sizes[f].value.trim()]));
 
+  // Enter goes to the next measurement, and from the last one to the price.
+  for (const row of [type.fields.map(f => sizes[f]), sizes2]) {
+    row.forEach((el, i) => el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const next = row[i + 1] ?? document.querySelector('.xp input[name=price]');
+      next.focus(); next.select();
+    }));
+  }
+
   // ---- requests
   let requests, current = 0;
   if (saved) {
@@ -93,7 +101,7 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
   function totals() {
     const sum = requests.reduce((a, r) => a + toMinor(r.price) * (Number(r.count) || 0), 0);
     const after = sum - toMinor(discount.value);
-    const rate = Number(state.settings.vatRate) || 0;
+    const rate = state.settings.taxNumber ? Number(state.settings.vatRate) || 0 : 0;
     value.value = amount(sum); total.value = amount(after);
     const tax = Math.round(after * rate / (100 + rate));
     vat.value = amount(tax); net.value = amount(after - tax);
@@ -126,6 +134,18 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     }));
   }
 
+  // All shapes side by side, drawn and named; a click picks one.
+  function gallery(title, options, draw, chosen, pick) {
+    const box = h('div', { class: 'modal gallery', onclick: e => { if (e.target === box) box.remove(); } });
+    const cards = options.map((name, i) => {
+      const pic = h('span');
+      pic.innerHTML = draw(name, i); // fixed drawings only
+      return h('button', { type: 'button', class: name === chosen ? 'shape chosen' : 'shape', onclick: () => { pick(name, i); box.remove(); } }, pic, h('b', {}, name));
+    });
+    box.append(h('div', { class: 'gallery-box' }, h('h2', {}, title), h('div', { class: 'shapes' }, cards), button(t('close'), () => box.remove())));
+    document.body.append(box);
+  }
+
   function drawRequest() {
     const r = requests[current];
     const bind = (el, obj, key) => { el.addEventListener('input', () => { obj[key] = el.value; totals(); }); return el; };
@@ -147,7 +167,10 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     const fabric = bind(inp(r.fabric, { name: 'fabric', readOnly: saved }), r, 'fabric');
     const pair = (x, y) => h('div', { class: 'xp-pair' }, x, y);
     side.replaceChildren(...[
-      cell(t('request'), which), cell(t('cut'), choose('cut', CHOICES.cut, t('cut'))),
+      cell(t('request'), which),
+      cell(t('cut'), h('div', { class: 'xp-with-pic' }, choose('cut', parts.thobeNames, t('cut')),
+        h('button', { type: 'button', id: 'cut-shapes', ariaLabel: `${t('cut')} ${t('allShapes')}`, title: t('allShapes'),
+          onclick: () => gallery(t('cut'), parts.thobeNames, name => parts.thobeSvg(name), r.style.cut, name => { r.style.cut = name; drawRequest(); }) }, '👁'))),
       pair(cell(t('cutterName'), text('cutter')), cell(t('tailorName'), tailor)),
       cell(t('fabricCode'), text('fabricCode')), cell(t('fabricName'), fabric),
       cell(t('fabricType'), text('fabricType')), cell(t('fabricQty'), text('fabricQty', { inputMode: 'decimal' })),
@@ -156,18 +179,24 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
       !saved && requests.length > 1 && button(t('remove'), () => { requests.splice(current, 1); current = 0; drawRequest(); }, 'danger')].filter(Boolean));
 
     drawings.replaceChildren(...parts.PART_KEYS.map(key => {
-      const pic = h('div', { class: 'pic' });
-      const show = () => { pic.innerHTML = parts.partSvg(key, r.style[`${key}Pic`]); }; // fixed drawings only, never user text
+      const names = parts.names(key), typeKey = `${key}Type`;
+      const set = i => { const n = parts.variant(key, i); r.style[`${key}Pic`] = n; r.style[typeKey] = names[n]; drawRequest(); };
+      const pic = h('button', { type: 'button', class: 'pic', title: t('allShapes'), ariaLabel: `${t(key)} ${t('allShapes')}`,
+        onclick: () => gallery(t(key), names, (_, i) => parts.partSvg(key, i), r.style[typeKey], (_, i) => set(i)) });
+      pic.innerHTML = parts.partSvg(key, r.style[`${key}Pic`]); // fixed drawings only, never user text
       const step = d => h('button', { type: 'button', class: 'arrow', ariaLabel: `${t(key)} ${t(d > 0 ? 'next' : 'prev')}`,
-        onclick: () => { r.style[`${key}Pic`] = parts.variant(key, (Number(r.style[`${key}Pic`]) || 0) + d); show(); thumbs(); } }, d > 0 ? '»' : '«');
-      show();
+        onclick: () => set((Number(r.style[`${key}Pic`]) || 0) + d) }, d > 0 ? '»' : '«');
+      const type = choose(typeKey, names, t(key));
+      type.addEventListener('change', () => { if (names.includes(type.value)) set(names.indexOf(type.value)); });
       return h('div', { class: `part xp-box part-${key}` }, h('strong', {}, t(key)), h('div', { class: 'picker' }, step(-1), pic, step(1)),
-        ...(CHOICES[`${key}Type`] ? [choose(`${key}Type`, CHOICES[`${key}Type`], t(`${key}Type`))] : []), text(key, { ariaLabel: t(key) }));
+        type, text(key, { ariaLabel: `${t(key)} ${t('notes')}` }));
     }));
 
-    stitchBox.replaceChildren(h('strong', {}, t('stitchType')), ...STITCH.map(s => {
+    stitchBox.replaceChildren(h('strong', {}, t('stitchType')), ...parts.stitchNames.map(s => {
       const radio = h('input', { type: 'radio', name: 'stitch', value: s, checked: r.style.stitch === s, onchange: () => { r.style.stitch = s; } });
-      return h('label', { class: 'check' }, radio, s);
+      const seam = h('span', { class: 'seam' });
+      seam.innerHTML = parts.stitchSvg(s); // fixed drawings only
+      return h('label', { class: 'check' }, radio, s, seam);
     }));
     notes.value = r.notes;
     fillSizes2(r.style);
@@ -192,7 +221,7 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
       const items = [];
       for (const r of requests) {
         const item = { garmentTypeId: r.garmentTypeId, fabric: r.fabric, notes: r.notes, style: r.style, workerId: r.workerId,
-          price: await call('parseMoney', r.price), stages: ['stitching', 'finishing'] };
+          price: await call('parseMoney', r.price), stages: ['stitching', 'ironing'] };
         for (let i = 0; i < Math.min(50, Math.max(1, Math.floor(Number(r.count) || 1))); i++) items.push(item);
       }
       const money = async el => (el.value.trim() ? call('parseMoney', el.value) : 0);
@@ -204,7 +233,18 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
       const newId = await call('createOrder', { customerId: id, dueDate: due.value, items, deposit, discount: off, payMethod: payMethod.value });
       await go('newOrder', { orderId: newId });
       toast(t('saved'));
+      printChoices(newId);
     } finally { busy = false; }
+  }
+  // Stays open so both papers can be printed.
+  function printChoices(id) {
+    const box = h('div', { class: 'modal', id: 'after-save' }, h('form', { onsubmit: e => e.preventDefault() },
+      h('h2', {}, `${t('saved')} — ${id}`), h('div', { class: 'row' },
+        button(t('printSizes'), () => appCall('print', id), 'primary'),
+        button(t('customerInvoice'), () => appCall('invoice', id), 'primary'),
+        button(t('close'), () => box.remove()))));
+    document.body.append(box);
+    box.querySelector('button').focus();
   }
   async function updateSizes() {
     const values = readSizes();
@@ -274,7 +314,7 @@ screens.newOrder = async (root, { orderId, customerId, copy }) => {
     h('div', { class: 'xp-middle' },
       h('div', { class: 'xp-money' }, cell(t('invoiceNo'), inp(order?.id, { readOnly: true, name: 'invoiceNo' })), cell(t('invoiceValue'), value),
         cell(t('total'), total), cell(t('paid'), paid), add, cell(t('discount'), discount), cell(t('vat'), vat), cell(t('balance'), balance),
-        cell(t('requests'), count), cell('%', inp(state.settings.vatRate, { readOnly: true })), cell(t('net'), net), cell(t('payMethod'), payMethod)),
+        cell(t('requests'), count), cell('%', inp(state.settings.taxNumber ? state.settings.vatRate : '0', { readOnly: true })), cell(t('net'), net), cell(t('payMethod'), payMethod)),
       h('div', {},
         h('div', { class: 'xp-sizes', id: 'desk-sizes' }, type.fields.map(head), type.fields.map(f => sizes[f]), sizes2),
         h('div', { class: 'xp-dates' }, cell(t('pieces'), pieces), cell(t('dueDate'), due), cell(t('hijri'), hijriBox),

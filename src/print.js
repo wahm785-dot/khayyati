@@ -18,6 +18,8 @@ function barcodeSvg(digits) {
   return `<svg width="${Math.min(x + 8, 260)}" height="40" viewBox="0 0 ${x + 8} 40" preserveAspectRatio="none">${bars}</svg>`;
 }
 
+const qrcode = require('qrcode-generator');
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 const { PART_KEYS, partSvg } = require('./renderer/parts');
 
 const CSS = `@page{size:A4;margin:10mm}*{box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:12px;margin:0;color:#000}
@@ -47,6 +49,7 @@ function fabrics(items) {
   return [...count].map(([name, n]) => `${name} ${n}`).join('، ');
 }
 
+const TRACK_PAGE = 'https://wahm785-dot.github.io/khayyati/t.html';
 function sheetHtml(order, settings, t, { money: showMoney = false, itemId } = {}) {
   const list = groups(order.items).filter(g => !itemId || g.some(i => i.id === itemId));
   const en = settings.lang === 'en';
@@ -61,6 +64,7 @@ function sheetHtml(order, settings, t, { money: showMoney = false, itemId } = {}
 <span>${label('customer')} ${num(order.customer.id)} / ${esc(order.customer.name)}</span><b>${num(order.id)}</b><span>${label('garmentCount')}: ${items.length}</span></div>`;
     return `<section class="page">
 <div class="head"><div><h2>${esc(settings.shopName)}</h2><div>${num(settings.shopPhone)}</div><div>${label('customerNo')}: ${num(order.customer.id)} / ${esc(order.customer.name)}</div></div>
+${settings.trackingShop ? `<div class="mid">${qrSvg(`${TRACK_PAGE}?s=${settings.trackingShop}&o=${order.id}`)}</div>` : ''}
 <div class="mid">${barcodeSvg(String(order.id))}<div>${num(order.id)}</div><div dir="ltr">Page ${index + 1} of ${list.length}</div></div>
 <div><div>${label('taxNumber')}: ${num(settings.taxNumber)}</div><div>${label('cutDate')}: ${num(order.createdDate)}</div><div>${label('dueDate')}: <b>${num(order.dueDate)}</b></div></div></div>
 <table><tr><td>${label('invoiceNo')}<br><b>${num(order.id)}</b></td><td>${label('garmentCount')}<br><b>${order.items.length}</b></td>
@@ -73,19 +77,54 @@ ${stub('tailor')}${stub('cutter')}</section>`;
   return `<!doctype html><html lang="${en ? 'en' : 'ar'}" dir="${en ? 'ltr' : 'rtl'}"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${CSS}</style><body>${pages}</body></html>`;
 }
+// The five fields of the authority's QR code, as tag, length, value.
+function qrPayload({ seller, vatNumber, time, total, vat }) {
+  const parts = [seller, vatNumber, time, money(total), money(vat)].map((value, i) => {
+    const bytes = Buffer.from(String(value), 'utf8').subarray(0, 255);
+    return Buffer.concat([Buffer.from([i + 1, bytes.length]), bytes]);
+  });
+  return Buffer.concat(parts).toString('base64');
+}
+function qrSvg(text) {
+  const code = qrcode(0, 'M');
+  code.addData(text);
+  code.make();
+  return code.createSvgTag({ cellSize: 3, margin: 12 }).replace('<svg ', '<svg class="qr" ');
+}
+
 // The customer's copy: money only, no measurements. Prices include VAT.
+// A cancelled order prints the invoice and then the credit note against it.
 function invoiceHtml(order, settings, t) {
-  const rate = Number(settings.vatRate) || 0;
-  const vat = Math.round(order.total * rate / (100 + rate));
+  const seller = order.sellerName ?? settings.shopName;
+  const vatNumber = order.vatNumber ?? settings.taxNumber;
+  const rate = Number(order.vatRate ?? settings.vatRate) || 0;
+  const taxed = Boolean(vatNumber) && rate > 0;
+  const vat = taxed ? Math.round(order.total * rate / (100 + rate)) : 0;
   const num = v => `<bdi dir="ltr">${esc(v)}</bdi>`;
-  const row = (k, v) => `<tr><td>${esc(t(k))}</td><td><b>${num(money(v))} ${esc(settings.currency)}</b></td></tr>`;
+  const label = k => esc(t(k));
+  const when = (at, date) => at ? `${date} ${new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : date;
+  const row = (k, v) => `<tr><td>${k}</td><td><b>${num(money(v))} ${esc(settings.currency)}</b></td></tr>`;
+  const lines = new Map();
+  for (const i of order.items) {
+    const key = JSON.stringify([i.garment, i.fabric, i.price]);
+    lines.set(key, { ...i, count: (lines.get(key)?.count || 0) + 1 });
+  }
+  const body = `<table><tr><td>${label('item')}</td><td>${label('fabric')}</td><td>${label('count')}</td><td>${label('price')}</td><td>${label('lineTotal')}</td></tr>
+${[...lines.values()].map(l => `<tr><td>${esc(l.garment)}</td><td>${esc(l.fabric)}</td><td>${l.count}</td><td>${num(money(l.price))}</td><td>${num(money(l.price * l.count))}</td></tr>`).join('')}</table>
+<table>${row(label('discount'), order.discount)}${taxed ? row(label('beforeVat'), order.total - vat) + row(`${label('vat')} ${num(`${rate}%`)}`, vat) : ''}${row(label(taxed ? 'totalWithVat' : 'total'), order.total)}</table>`;
+  const page = (title, number, time, date, extra, money_) => `<section class="page">
+<div class="head"><div><h2>${esc(seller)}</h2><div>${num(settings.shopPhone)}</div>${taxed ? `<div>${label('taxNumber')}: ${num(vatNumber)}</div>` : ''}</div>
+<div class="mid"><h2>${title}</h2><div>${num(number)}</div></div>
+<div><div>${label('issuedAt')}: ${num(when(time, date))}</div><div>${label('dueDate')}: ${num(order.dueDate)}</div></div></div>
+<p>${label('customer')}: ${esc(order.customer.name)} ${num(order.customer.phone)} ${esc(order.customer.taxNo)}</p>${extra}${body}${money_}
+${taxed ? `<div class="mid">${qrSvg(qrPayload({ seller, vatNumber, time: time ?? `${date}T00:00:00Z`, total: order.total, vat }))}</div>` : ''}</section>`;
+  const invoice = page(label(taxed ? 'taxInvoice' : 'plainInvoice'), order.id, order.createdAt, order.createdDate, '',
+    `<table>${row(label('paid'), order.paid)}${row(label('balance'), order.balance)}</table>`);
+  const cancelledOn = order.cancelledAt ? order.cancelledAt.slice(0, 10) : order.createdDate;
+  const note = order.status !== 'cancelled' ? '' : page(label(taxed ? 'creditNote' : 'cancelNote'), order.creditNo ?? order.id, order.cancelledAt, cancelledOn,
+    `<p>${label('forInvoice')}: ${num(order.id)} — ${label('reason')}: ${label('cancelReason')}</p>`, '');
   const en = settings.lang === 'en';
   return `<!doctype html><html lang="${en ? 'en' : 'ar'}" dir="${en ? 'ltr' : 'rtl'}"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${CSS}</style><body>
-<div class="head"><div><h2>${esc(settings.shopName)}</h2><div>${num(settings.shopPhone)}</div></div><div class="mid">${barcodeSvg(String(order.id))}<div>${num(order.id)}</div></div>
-<div><div>${esc(t('taxNumber'))}: ${num(settings.taxNumber)}</div><div>${esc(t('cutDate'))}: ${num(order.createdDate)}</div><div>${esc(t('dueDate'))}: ${num(order.dueDate)}</div></div></div>
-<p>${esc(t('customer'))}: ${esc(order.customer.name)} ${num(order.customer.phone)} ${esc(order.customer.taxNo)}</p>
-<table>${order.items.map(i => `<tr><td>${esc(i.garment)}</td><td>${esc(i.fabric)}</td><td>${num(money(i.price))}</td></tr>`).join('')}</table>
-<table>${row('discount', order.discount)}${row('total', order.total)}${rate ? row('vatIncluded', vat) : ''}${row('paid', order.paid)}${row('balance', order.balance)}</table>`;
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${CSS}.mid{text-align:center}</style><body>${invoice}${note}`;
 }
-module.exports = { sheetHtml, invoiceHtml, barcodeSvg };
+module.exports = { sheetHtml, invoiceHtml, barcodeSvg, qrPayload };

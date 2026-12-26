@@ -132,3 +132,5 @@ function showSetup() {
 }
 
 window.addEventListener('DOMContentLoaded', () => attempt(load));
+
+window.api.onTracking?.(() => { if (['production', 'dashboard'].includes(state.screen) && !document.querySelector('.modal')) refresh(); });

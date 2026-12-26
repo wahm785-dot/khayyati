@@ -4,6 +4,7 @@ const { openDb } = require('./core/db');
 const settings = require('./core/settings');
 const backup = require('./core/backup');
 const orders = require('./core/orders');
+const sync = require('./core/sync');
 const { createApi } = require('./api');
 const { checkLatest } = require('./update');
 const { sheetHtml, invoiceHtml } = require('./print');
@@ -52,7 +53,29 @@ function startUpdateChecks() {
   setInterval(check, 4 * 60 * 60 * 1000);
 }
 
+// Online tracking: quietly retried while there is no internet.
+let syncing = false, syncedAt = '', syncError = '';
+async function syncNow() {
+  if (syncing || !sync.enabled(db)) return;
+  syncing = true;
+  try {
+    const changed = await sync.syncOnce(db, net.fetch);
+    syncedAt = new Date().toISOString(); syncError = '';
+    if (changed) win?.webContents.send('tracking-changed');
+  } catch (e) { syncError = e.message === 'SYNC_DENIED' ? 'SYNC_DENIED' : 'SYNC_FAILED'; }
+  finally { syncing = false; }
+}
+const manager = () => { if (!api.isUnlocked()) throw new Error('LOCKED'); };
+
 const appActions = {
+  tracking() {
+    manager();
+    return { on: sync.enabled(db), key: sync.shopKey(db), workers: sync.workerCodes(db), syncedAt, error: syncError };
+  },
+  async trackingEnable() { manager(); sync.enable(db); await syncNow(); },
+  async trackingUseKey(key) { manager(); sync.useKey(db, key); await syncNow(); },
+  async workerCode(id, on) { manager(); sync.setWorkerCode(db, id, on); await syncNow(); },
+  async syncNow() { manager(); await syncNow(); if (syncError) throw new Error(syncError); },
   updateStatus: () => update && { version: update.version, ready: !!update.ready },
   async installUpdate() {
     if (!update) return;
@@ -135,6 +158,8 @@ else {
     }));
     createWindow();
     startUpdateChecks();
+    syncNow();
+    setInterval(syncNow, 20 * 1000);
   });
   // Refresh today's copy on exit so the day's work is included.
   app.on('will-quit', () => { try { backup.backupNow(db, settings.getSettings(db).backupDir, today()); } catch { /* shown as a banner next start */ } });

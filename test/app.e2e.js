@@ -4,7 +4,14 @@ const { _electron } = require('playwright');
 const { tmp } = require('./helpers');
 (async () => {
   const data = tmp(), shots = process.env.SHOTS || tmp();
-  const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')], env: { ...process.env, KHY_DATA: data } });
+  // A stand-in for the online service: the test must never touch the real one.
+  const seen = [];
+  const server = require('node:http').createServer((req, res) => {
+    let body = '';
+    req.on('data', d => { body += d; });
+    req.on('end', () => { seen.push(req.url.split('/').pop()); res.end(JSON.stringify(req.url.endsWith('sync_pull') ? { events: [] } : { ok: true })); });
+  }).listen(0);
+  const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', path.join(__dirname, '..')], env: { ...process.env, KHY_DATA: data, KHY_TRACK_URL: `http://127.0.0.1:${server.address().port}` } });
   const errors = [];
   const page = await app.firstWindow();
   page.on('pageerror', e => errors.push(e.message));
@@ -23,10 +30,18 @@ const { tmp } = require('./helpers');
   await page.fill('input[name=discount]', '0');
   await page.fill('input[name=dueDate]', '2099-01-01');
   await page.selectOption('select[name=cut]', 'كويتي');
-  await page.selectOption('select[name=cuffType]', 'كبك');
+  await page.selectOption('select[name=cuffType]', 'كبك مربع');
   await page.selectOption('select[name=collarType]', 'فرنسي');
   await page.check('input[value="دعسة"]');
-  await page.locator('.part-collar .arrow').last().click();
+  await page.click('.part-collar .arrow >> nth=1'); // the shape after فرنسي
+  assert.equal(await page.inputValue('select[name=collarType]'), 'كويتي');
+  await page.click('.part-collar button.pic');
+  await page.screenshot({ path: path.join(shots, 'gallery-collar.png') });
+  await page.click('.gallery .shape:has-text("قلاب ملكي")');
+  assert.equal(await page.inputValue('select[name=collarType]'), 'قلاب ملكي');
+  await page.click('#cut-shapes');
+  await page.screenshot({ path: path.join(shots, 'gallery-thobe.png') });
+  await page.click('.gallery .shape:has-text("كويتي")');
   assert.equal(await page.inputValue('input[name=balance]'), '400.00');
   for (const [w, hgt] of [[1600, 900], [1440, 800]]) {
     await app.evaluate(({ BrowserWindow }, size) => { const win = BrowserWindow.getAllWindows()[0]; win.unmaximize(); win.setContentSize(...size); }, [w, hgt]);
@@ -35,10 +50,15 @@ const { tmp } = require('./helpers');
     await page.screenshot({ path: path.join(shots, `desk-${w}.png`) });
   }
   assert.ok(!(await page.textContent('main')).includes('false'));
+  await sizes.getByLabel('الطول', { exact: true }).press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'الكتف');
   await page.click('#desk-saveInvoice');
   await page.waitForFunction(() => document.querySelector('input[name=invoiceNo]')?.value === '1');
+  await page.waitForSelector('#after-save');
+  await page.screenshot({ path: path.join(shots, 'after-save.png') });
+  await page.click('#after-save button:last-child');
   const item = await page.evaluate(async () => (await window.api.call('getOrder', 1)).items[0]);
-  assert.deepEqual([item.style.cut, item.style.cuffType, item.style.collarType, item.style.stitch, item.style.collarPic], ['كويتي', 'كبك', 'فرنسي', 'دعسة', 1]);
+  assert.deepEqual([item.style.cut, item.style.cuffType, item.style.collarType, item.style.stitch, item.style.collarPic], ['كويتي', 'كبك مربع', 'قلاب ملكي', 'دعسة', 4]);
   assert.equal(item.measurements['الطول'], '54.25');
   // Typing a known phone on a new invoice brings the customer and sizes.
   await page.click('#desk-deskNew');
@@ -53,6 +73,18 @@ const { tmp } = require('./helpers');
   await page.click('#desk-editSizes');
   await page.waitForSelector('#toast:not([hidden])');
   assert.equal(await page.evaluate(async () => (await window.api.call('getOrder', 1)).items[1].measurements['الطول']), '55');
+  // Scanning the sheet: the reader types the number and presses Enter.
+  await page.selectOption('#shortcuts', 'production');
+  await page.waitForSelector('#scan');
+  await page.fill('#scan', '١');
+  await page.press('#scan', 'Enter');
+  await page.waitForSelector('#tracked');
+  await page.locator('#tracked .piece button').first().click();
+  await page.waitForFunction(() => document.querySelector('#tracked .piece small').textContent.includes('الخياط'));
+  await page.screenshot({ path: path.join(shots, 'tracking.png') });
+  await page.click('#nav-newOrder');
+  await page.click('#desk-prev');
+  await page.waitForSelector('#shortcuts');
   await page.selectOption('#shortcuts', 'payments');
   await page.waitForSelector('#money');
   assert.match(await page.textContent('#money'), /500\.00 SAR.*100\.00 SAR.*400\.00 SAR/);
@@ -62,7 +94,7 @@ const { tmp } = require('./helpers');
   await page.waitForSelector('.modal', { state: 'detached' });
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(async () => (await window.api.call('getOrder', 1)).payments.length), 2);
-  assert.deepEqual(await page.evaluate(async () => { const s = (await window.api.call('getOrder', 1)).items[0].style; return [s.cut, s.cuffType, s.collarType]; }), ['كويتي', 'كبك', 'فرنسي']);
+  assert.deepEqual(await page.evaluate(async () => { const s = (await window.api.call('getOrder', 1)).items[0].style; return [s.cut, s.cuffType, s.collarType]; }), ['كويتي', 'كبك مربع', 'قلاب ملكي']);
   for (let i = 0; i < 2; i++) {
     await page.locator('select.stage').nth(i).selectOption('ready');
     await page.waitForTimeout(400);
@@ -73,6 +105,15 @@ const { tmp } = require('./helpers');
   await shot('dashboard');
   await page.click('#nav-production'); await page.waitForSelector('select.stage'); await shot('production');
   await page.click('#nav-settings'); await page.waitForSelector('text=أنواع القطع'); await shot('settings');
+  // Turning online tracking on, giving a worker a phone code.
+  await page.waitForSelector('#tracking');
+  await page.locator('h2:has-text("العمال") ~ div input:not([type=checkbox])').last().fill('سالم');
+  await page.click('h2:has-text("العمال") ~ div button:has-text("إضافة")');
+  await page.click('#tracking button:has-text("تشغيل التتبع")');
+  await page.click('#tracking button:has-text("أعطه رمز")');
+  await page.waitForFunction(() => /^\d{8}$/.test(document.querySelector('#tracking .code')?.textContent));
+  assert.ok(seen.includes('sync_pull') && seen.includes('sync_push'));
+  await shot('tracking-settings');
   await page.click('#nav-lock');
   await page.waitForSelector('#dash-ready tbody tr');
   const body = await page.textContent('body');
@@ -81,4 +122,5 @@ const { tmp } = require('./helpers');
   assert.deepEqual(errors, []);
   console.log('E2E OK, screenshots in', shots);
   await app.close();
+  server.close();
 })().catch(e => { console.error(e); process.exit(1); });

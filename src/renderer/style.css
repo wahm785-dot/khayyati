@@ -62,3 +62,31 @@ body.desk main{max-width:none;padding:0;margin:0}
 .xp-foot{display:grid;grid-template-columns:minmax(0,2fr) 140px minmax(0,1fr);gap:14px;border:1px solid #7f979e;padding:3px 8px;margin-top:5px}
 .xp-foot label{flex-direction:row;align-items:center;gap:6px}.xp-foot span{white-space:nowrap}
 #update{background:#f2c14e;padding:6px 16px;display:flex;gap:12px;align-items:center}
+
+/* bigger numbers to read, one clear save button */
+.xp-sizes span{font-size:15px}.xp .xp-sizes input{height:42px;font-size:20px;font-weight:700}
+.xp .xp-sizes input:focus{outline:3px solid #0f4c47;background:#fffbe8}
+.xp .xp-money input{height:30px;font-size:17px;font-weight:700}
+.xp .xp-money input[name=balance]{background:#fff0d6;border:2px solid #b4541a;color:#8a2f0b;font-size:19px}
+.xp #desk-saveInvoice{flex:1.6;background:#0f4c47;border-color:#0f4c47;color:#fff;font-size:15px}
+.xp #desk-saveInvoice:disabled{opacity:.45}
+
+/* named shapes: dropdown, arrows, or the full gallery */
+.xp button.pic{border:0;background:transparent;padding:0;cursor:pointer}.xp .pic svg{width:140px;height:98px}
+.xp-with-pic{display:flex;gap:4px}.xp-with-pic button{height:26px;padding:0 8px}
+.xp-stitch label{justify-content:flex-start;gap:4px;font-size:12px}.xp-stitch .seam{margin-inline-start:auto}.xp-stitch .seam svg{width:52px;height:12px;display:block}
+.xp-thumbs svg{width:44px;height:31px}
+.gallery-box{background:#fff;border-radius:12px;padding:18px;width:min(900px,94vw);max-height:90vh;overflow:auto;text-align:center}
+.shapes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.shape{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;background:#fff;border:2px solid #dfe7e9;border-radius:10px}
+.shape svg{width:120px;height:auto;max-height:150px}.shape:hover{border-color:#0f4c47}.shape.chosen{border-color:#0f4c47;background:#eaf4f2}
+
+#scan{font-size:24px;text-align:center}
+.piece{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #e4e4e4}
+.piece small{flex-basis:100%;color:#667}
+
+.steps{display:flex;gap:0;list-style:none;margin:0;padding:0;flex:1;min-width:320px}
+.steps li{flex:1;text-align:center;padding:6px;background:#eef0f0;color:#889;border-inline-start:2px solid #fff;font-weight:600}
+.steps li.done{background:#0f4c47;color:#fff}
+
+.code{font-size:22px;font-weight:700;letter-spacing:2px}

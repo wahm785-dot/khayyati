@@ -7,4 +7,5 @@ const invoke = async (channel, ...args) => {
 contextBridge.exposeInMainWorld('api', {
   call: (name, ...args) => invoke('call', name, ...args),
   app: (name, ...args) => invoke('app', name, ...args),
+  onTracking: fn => ipcRenderer.on('tracking-changed', () => fn()),
 });

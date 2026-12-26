@@ -13,7 +13,7 @@ function createApi(getDb, today) {
     getSettings: db => s.getSettings(db), listGarmentTypes: db => s.listGarmentTypes(db), listWorkers: db => s.listWorkers(db),
     searchCustomers: c.searchCustomers, getCustomer: c.getCustomer, saveCustomer: c.saveCustomer,
     getMeasurements: c.getMeasurements, saveMeasurements: c.saveMeasurements,
-    getOrder: o.getOrder, lastStyle: o.lastStyle, adjacentOrder: o.adjacentOrder, findByPhone: c.findByPhone, listOrders: o.listOrders, listItems: o.listItems, advanceItem: o.advanceItem, assignWorker: o.assignWorker,
+    getOrder: o.getOrder, lastStyle: o.lastStyle, adjacentOrder: o.adjacentOrder, findByPhone: c.findByPhone, listOrders: o.listOrders, listItems: o.listItems, advanceItem: (db, id, stage) => o.advanceItem(db, id, stage), tracking: o.tracking, assignWorker: o.assignWorker,
     dashboard: db => o.dashboard(db, today()),
     state: db => ({ unlocked, setup: !auth.hasPassword(db), today: today() }),
     unlock: (db, pw) => { if (!auth.checkPassword(db, pw)) throw new Error('WRONG_PASSWORD'); unlocked = true; },
@@ -23,7 +23,7 @@ function createApi(getDb, today) {
     saveSettings: s.saveSettings, saveGarmentType: s.saveGarmentType, saveWorker: s.saveWorker,
     createOrder: (db, order) => o.createOrder(db, order, today()),
     addPayment: (db, id, amount) => o.addPayment(db, id, o.parseMoney(amount), today()),
-    cancelOrder: o.cancelOrder, updateItems: o.updateItems, setPassword: auth.setPassword, backupNow: db => backup.backupNow(db, s.getSettings(db).backupDir, today()),
+    cancelOrder: (db, id) => o.cancelOrder(db, id), updateItems: o.updateItems, setPassword: auth.setPassword, backupNow: db => backup.backupNow(db, s.getSettings(db).backupDir, today()),
   };
   return {
     isUnlocked: () => unlocked,

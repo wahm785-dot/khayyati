@@ -37,10 +37,22 @@ test('edit saved measurements and browse invoices', () => {
 });
 test('customer invoice shows included VAT, locked session cannot see money or edit', () => {
   const { db, id } = setup();
-  const html = invoiceHtml(o.getOrder(db, id), { shopName: 'x', currency: 'SAR', lang: 'ar', vatRate: '15' }, translator('ar'));
+  const html = invoiceHtml({ ...o.getOrder(db, id), vatNumber: '300000000000003', vatRate: '15' }, { shopName: 'x', currency: 'SAR', lang: 'ar', vatRate: '15' }, translator('ar'));
   for (const s of ['170.00', '30.00', '50.00', '120.00', '22.17']) assert.ok(html.includes(s), s);
   assert.ok(sheetHtml(o.getOrder(db, id), {}, translator('ar'), {}).includes('data-part="collar-2"'));
   const api = createApi(() => db, () => '2026-12-25');
   assert.ok(!/"(subtotal|discount|total)"/.test(JSON.stringify(api.call('getOrder', id))));
   assert.throws(() => api.call('updateItems', id, []), /LOCKED/);
+});
+
+test('every shape has its own name and drawing, and old positions keep their meaning', () => {
+  const parts = require('../src/renderer/parts');
+  for (const key of parts.PART_KEYS) {
+    const names = parts.names(key);
+    assert.equal(new Set(names).size, names.length, key);
+    assert.equal(new Set(names.map((_, i) => parts.partSvg(key, i).replace(/data-part="[^"]+"/, ''))).size, names.length, key);
+  }
+  assert.equal(parts.names('collar')[2], 'قلاب');
+  for (const n of ['سعودي', 'كويتي', 'قطري']) assert.ok(parts.thobeNames.includes(n) && parts.thobeSvg(n).includes('<path'), n);
+  for (const n of ['حباكة', 'دعسة', 'جينز', 'دبل (خيطين)']) assert.ok(parts.stitchNames.includes(n) && parts.stitchSvg(n).includes('<path'), n);
 });
