@@ -44,7 +44,7 @@
     workers: ['العمال', 'Workers'], active: ['نشط', 'Active'], garmentTypes: ['أنواع القطع والمقاسات', 'Garment types'], fieldsHint: ['المقاسات، مفصولة بفاصلة', 'Measurements, comma separated'],
     cutting: ['قص', 'Cutting'], scanSheet: ['امسح باركود ورقة المقاسات', 'Scan the measurement sheet barcode'], scanHint: ['رقم الفاتورة ثم Enter', 'Invoice number, then Enter'], moveTo: ['انقل إلى', 'Move to'],
     trackingOnline: ['التتبع أونلاين للخياط والكوّاي', 'Online tracking for tailor and ironer'], trackingStart: ['تشغيل التتبع', 'Turn tracking on'],
-    trackingHelp: ['يرسل أرقام الفواتير ومراحلها ومواعيدها وأسماء العمال فقط. ما يرسل أسماء العملاء ولا المبالغ ولا المقاسات.', 'Sends invoice numbers, stages, due dates and worker names only.'],
+    trackingHelp: ['يرسل أرقام الفواتير ومراحلها ومواعيدها فقط. ما يرسل أي اسم ولا مبالغ ولا مقاسات.', 'Sends invoice numbers, stages and due dates only. No names.'],
     codeMake: ['أعطه رمز', 'Create code'], codeStop: ['أوقف الرمز', 'Revoke code'], syncNow: ['زامن الحين', 'Sync now'], syncedAt: ['آخر مزامنة', 'Last sync'], notSynced: ['ما تمت المزامنة', 'Not synced yet'],
     shopKey: ['مفتاح المحل (لنقل التتبع لجهاز ثاني — لا تعطيه أحد)', 'Shop key (to move tracking to another computer; keep private)'], shopKeyPaste: ['لنقل التتبع: الصق مفتاح المحل، وشغّله على جهاز واحد فقط', 'To move tracking here, paste the shop key; use one computer only'], shopKeyUse: ['استخدم المفتاح', 'Use key'],
     SYNC_FAILED: ['ما فيه اتصال، بيحاول مرة ثانية', 'No connection; will retry'], SYNC_DENIED: ['الخدمة رفضت مفتاح هذا الجهاز', 'The service refused this computer'], BAD_KEY: ['المفتاح غير صحيح', 'That key is not valid'],

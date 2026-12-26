@@ -31,12 +31,12 @@ test('only invoice numbers, stages, dates and worker codes leave the shop', asyn
   await sync.syncOnce(db, fetch);
   const push = calls.find(x => x.name === 'sync_push');
   assert.deepEqual(push.body.p_pieces.map(p => [p.order_id, p.n, p.stage, p.due]), [[1, 1, 'received', '2027-01-04'], [1, 2, 'received', '2027-01-04']]);
-  assert.deepEqual(push.body.p_workers, [{ worker_id: workerId, name: 'سالم', code }]);
-  for (const x of ['اسم سري', '501234567', '98765', 'الطول']) assert.ok(!push.raw.includes(x), x);
+  assert.deepEqual(push.body.p_workers, [{ worker_id: workerId, code }]);
+  for (const x of ['اسم سري', '501234567', '98765', 'الطول', 'سالم', s.getSettings(db).shopName].filter(Boolean)) assert.ok(!push.raw.includes(x), x);
 });
 test('phone moves are applied once, forwards only, and recorded', async () => {
-  const { db, id, ids } = setup();
-  const events = [{ id: 7, item_id: ids[0], stage: 'ironing', at: '2026-12-23T08:00:00.5+00:00', worker: 'سالم' },
+  const { db, id, ids, workerId } = setup();
+  const events = [{ id: 7, item_id: ids[0], stage: 'ironing', at: '2026-12-23T08:00:00.5+00:00', worker: String(workerId) },
     { id: 8, item_id: ids[0], stage: 'stitching', at: '2026-12-23T09:00:00+00:00', worker: 'قديم' },
     { id: 9, item_id: 999, stage: 'ready', at: '2026-12-23T09:00:00+00:00', worker: 'x' }];
   const { calls, fetch } = server(events);

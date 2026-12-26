@@ -2,7 +2,6 @@
 // when there is internet, phone moves come in and the current stages go out.
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
-const { getSettings } = require('./settings');
 
 // The publishable key is meant to be shipped: it reaches only the four tracking functions.
 const URL_ = process.env.KHY_TRACK_URL || 'https://zaogpmpzakazwvyfyxuq.supabase.co';
@@ -37,6 +36,7 @@ function setWorkerCode(db, id, on) {
 // Phones only move a piece forwards; a late or repeated move changes nothing.
 function apply(db, events) {
   const find = db.prepare('SELECT i.stage, o.cancelled FROM items i JOIN orders o ON o.id = i.order_id WHERE i.id = ?');
+  const name = db.prepare('SELECT name FROM workers WHERE id = ?'); // the service knows workers by number only
   let changed = 0;
   transaction(db, () => {
     for (const e of events) {
@@ -44,7 +44,7 @@ function apply(db, events) {
       if (item && !item.cancelled && ORDER.indexOf(e.stage) > ORDER.indexOf(item.stage)) {
         db.prepare('UPDATE items SET stage = ? WHERE id = ?').run(e.stage, e.item_id);
         db.prepare('INSERT INTO stage_log(item_id, stage, at, worker) VALUES(?, ?, ?, ?)')
-          .run(e.item_id, e.stage, new Date(e.at).toISOString().replace(/\.\d+Z$/, 'Z'), String(e.worker));
+          .run(e.item_id, e.stage, new Date(e.at).toISOString().replace(/\.\d+Z$/, 'Z'), name.get(Number(e.worker))?.name ?? '');
         changed++;
       }
       put(db, 'trackingCursor', e.id);
@@ -69,8 +69,8 @@ async function syncOnce(db, fetch) {
   const pieces = db.prepare(`SELECT * FROM (SELECT i.id AS item_id, i.order_id, i.stage, o.due_date AS due,
       ROW_NUMBER() OVER (PARTITION BY i.order_id ORDER BY i.id) AS n
     FROM items i JOIN orders o ON o.id = i.order_id WHERE o.cancelled = 0) WHERE stage <> 'delivered'`).all().map(r => ({ ...r }));
-  const workers = workerCodes(db).filter(w => w.code).map(w => ({ worker_id: w.id, name: w.name, code: w.code }));
-  await rpc(fetch, 'sync_push', { ...who, p_name: getSettings(db).shopName, p_pieces: pieces, p_workers: workers });
+  const workers = workerCodes(db).filter(w => w.code).map(w => ({ worker_id: w.id, code: w.code }));
+  await rpc(fetch, 'sync_push', { ...who, p_name: '', p_pieces: pieces, p_workers: workers });
   return changed;
 }
 module.exports = { enable, enabled, useKey, shopKey, workerCodes, setWorkerCode, syncOnce };
