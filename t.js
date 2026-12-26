@@ -41,7 +41,7 @@ async function show() {
           catch { e.target.disabled = false; msg.textContent = 'ما فيه اتصال، جرّب مرة ثانية'; }
         } }) : '');
     });
-    root.replaceChildren(el('p', { textContent: `${v.shop} · ${v.worker} · فاتورة ${v.order}` }),
+    root.replaceChildren(el('p', { textContent: `فاتورة ${v.order}` }),
       ...(cards.length ? cards : [el('p', { className: 'card', textContent: 'الفاتورة ما وصلت للخدمة، أو انسلّمت.' })]),
       el('button', { className: 'out', textContent: 'تغيير الرمز', onclick: () => { keep(''); askCode(); } }));
   } catch { msg.textContent = 'ما فيه اتصال، حدّث الصفحة'; }
