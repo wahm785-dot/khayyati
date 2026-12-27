@@ -126,3 +126,13 @@ footer a{display:inline-block;padding:10px;color:var(--gold2)}
   *,*::before{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
+
+[hidden]{display:none!important}
+.account{display:grid;gap:8px;max-width:420px;margin:auto;padding:28px;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.account label{font-size:14px;color:var(--muted)}
+.account input{min-height:46px;padding:8px 14px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--radius)}
+.account .btn{margin-top:8px;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.account .btn:disabled{opacity:.6;cursor:wait}
+.link{min-height:44px;background:none;border:0;color:var(--gold2);font:inherit;text-decoration:underline;cursor:pointer}
+#msg{min-height:1.8em;text-align:center;color:var(--gold2);font-size:15px}
+.note{font-size:13px;color:var(--muted);text-align:center}

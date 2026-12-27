@@ -60,9 +60,19 @@
 <section id="identity"><div class="wrap"><h2>الهوية البصرية</h2><p class="sub">إبرة وخيط ذهبي على خلفية داكنة: دقة الصنعة وأناقة الثوب. الخطوط: El Messiri وIBM Plex Sans Arabic.</p>
 <div class="logos"><div class="tile" style="background:#141817;color:#f0d99c"><img src="logo.svg" alt="">خياطتي</div><div class="tile" style="background:#efe9dc;color:#0f4c47"><img src="logo.svg" alt="">خياطتي</div><div class="tile" style="background:#cfa75a;color:#1a1308"><img src="logo.svg" alt="">Khayyati</div></div><div class="swatches"><div class="swatch"><div style="background:#0b0d0d"></div><span><b>أسود فحمي</b><br><bdi dir="ltr">#0b0d0d</bdi></span></div><div class="swatch"><div style="background:#cfa75a"></div><span><b>ذهبي</b><br><bdi dir="ltr">#cfa75a</bdi></span></div><div class="swatch"><div style="background:#f0d99c"></div><span><b>ذهبي فاتح</b><br><bdi dir="ltr">#f0d99c</bdi></span></div><div class="swatch"><div style="background:#1d3a33"></div><span><b>أخضر داكن</b><br><bdi dir="ltr">#1d3a33</bdi></span></div></div></div></section>
 
-<section id="download" class="download"><div class="wrap"><h2>تحميل البرنامج</h2><p class="sub">اختر جهازك.</p><div class="grid">
+<section id="download" class="download"><div class="wrap"><h2>تحميل البرنامج</h2><p class="sub" id="dl-sub">أنشئ حساباً أو ادخل، وتطلع لك أزرار التحميل.</p>
+<noscript><p>التحميل يحتاج تشغيل JavaScript في المتصفح.</p></noscript>
+<form id="account" class="account" hidden>
+<label for="email">الإيميل</label><input id="email" type="email" autocomplete="email" required dir="ltr">
+<label for="password">كلمة المرور (8 أحرف على الأقل)</label><input id="password" type="password" autocomplete="new-password" minlength="8" required dir="ltr">
+<button class="btn" id="submit">إنشاء حساب</button>
+<button type="button" class="link" id="switch">عندي حساب، دخول</button>
+<p id="msg" role="status"></p>
+<p class="note">نحفظ إيميلك عشان نعرف من حمّل البرنامج، ومحفوظ عند خدمة Supabase. ما نطلب أي بيانات عن محلك.</p>
+</form>
+<div id="files" hidden><p class="sub">دخلت باسم <bdi dir="ltr" id="who"></bdi> · <button type="button" class="link" id="logout">خروج</button></p><div class="grid">
 <div class="os"><h3>ويندوز</h3><p>Windows 10 أو 11 (64 بت). إذا حذّرك ويندوز: «مزيد من المعلومات» ثم «تشغيل على أي حال».</p><a class="btn gold" id="dl-win" data-label="تحميل للويندوز" href="https://github.com/wahm785-dot/khayyati/releases/latest">تحميل للويندوز</a></div>
-<div class="os"><h3>ماك</h3><p>macOS 13 أو أحدث. أول مرة: System Settings ← Privacy &amp; Security ← Open Anyway.</p><a class="btn gold" id="dl-macArm" data-label="ماك M1 وأحدث" href="https://github.com/wahm785-dot/khayyati/releases/latest">ماك M1 وأحدث</a><a class="btn ghost" id="dl-macIntel" data-label="ماك Intel" href="https://github.com/wahm785-dot/khayyati/releases/latest">ماك Intel</a></div></div></div></section>
+<div class="os"><h3>ماك</h3><p>macOS 13 أو أحدث. أول مرة: System Settings ← Privacy &amp; Security ← Open Anyway.</p><a class="btn gold" id="dl-macArm" data-label="ماك M1 وأحدث" href="https://github.com/wahm785-dot/khayyati/releases/latest">ماك M1 وأحدث</a><a class="btn ghost" id="dl-macIntel" data-label="ماك Intel" href="https://github.com/wahm785-dot/khayyati/releases/latest">ماك Intel</a></div></div></div></div></section>
 
 <section id="faq"><div class="wrap narrow"><h2>أسئلة شائعة</h2><details><summary>هل يحتاج إنترنت؟</summary><p>لا، البرنامج يشتغل بدونه. الإنترنت للتحديثات ورسالة واتساب والتتبع من جوال الخياط والكوّاي.</p></details>
 <details><summary>وش ينرفع على الإنترنت إذا شغّلت تتبع الجوال؟</summary><p>أرقام الفواتير ومراحلها ومواعيد تسليمها، ورموز العمال مشفّرة. ما يرتفع أي اسم، لا العملاء ولا العمال ولا المحل، ولا الجوالات والمبالغ والمقاسات. كل محل معزول عن غيره، ويتشغّل من كمبيوتر واحد.</p></details>
